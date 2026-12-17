@@ -11,6 +11,8 @@ private struct PopoverContentHeightKey: PreferenceKey {
 public struct NowPlayingPopoverView: View {
     @Bindable var state: AppState
     @Environment(\.openSettings) private var openSettings
+    private let onOpenPreferences: (() -> Void)?
+    private let onQuit: (() -> Void)?
 
     @State private var isDraggingScrubber = false
     @State private var scrubPositionFraction: Double = 0.0
@@ -19,8 +21,14 @@ public struct NowPlayingPopoverView: View {
 
     private let maxPopoverHeight: CGFloat = 560
 
-    public init(state: AppState) {
+    public init(
+        state: AppState,
+        onOpenPreferences: (() -> Void)? = nil,
+        onQuit: (() -> Void)? = nil
+    ) {
         self.state = state
+        self.onOpenPreferences = onOpenPreferences
+        self.onQuit = onQuit
     }
 
     public var body: some View {
@@ -144,13 +152,24 @@ public struct NowPlayingPopoverView: View {
             }
 
             Button {
-                openSettings()
-                NSApp.activate(ignoringOtherApps: true)
+                triggerOpenPreferences()
             } label: {
                 Image(systemName: "gearshape")
             }
             .buttonStyle(.borderless)
-            .help("Preferences")
+            .help("Preferences (⌘,)")
+
+            Button {
+                if let onQuit {
+                    onQuit()
+                } else {
+                    NSApp.terminate(nil)
+                }
+            } label: {
+                Image(systemName: "power")
+            }
+            .buttonStyle(.borderless)
+            .help("Quit Maxgus MPRIS (⌘Q)")
         }
     }
 
@@ -417,8 +436,7 @@ public struct NowPlayingPopoverView: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                 Button("Open Preferences") {
-                    openSettings()
-                    NSApp.activate(ignoringOtherApps: true)
+                    triggerOpenPreferences()
                 }
                 .controlSize(.small)
             } else {
@@ -580,6 +598,15 @@ public struct NowPlayingPopoverView: View {
                 }
                 .frame(height: mixerHeight)
             }
+        }
+    }
+
+    private func triggerOpenPreferences() {
+        if let onOpenPreferences {
+            onOpenPreferences()
+        } else {
+            openSettings()
+            NSApp.activate(ignoringOtherApps: true)
         }
     }
 
