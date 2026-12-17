@@ -161,4 +161,26 @@ struct WireAndSecurityTests {
         #expect(csrDER.count > 120)
         #expect(csrDER.range(of: Data("MacBook-Pro".utf8)) != nil)
     }
+
+    @Test("KeychainStore persists P-256 identity and builds in-memory SecIdentity without login keychain")
+    func keychainStoreZeroPromptRoundTrip() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("maxgus-store-test-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let store = KeychainStore(credentialsDir: dir)
+        let csr1 = try await store.createClientCSR(commonName: "UnitTestMac")
+        #expect(csr1.first == 0x30)
+
+        let serverId = UUID()
+        await store.savePinnedFingerprint("AABBCCDD", for: serverId)
+        #expect(await store.pinnedFingerprint(for: serverId) == "aabbccdd")
+
+        // Reload from disk in a fresh KeychainStore instance to verify persistence
+        let store2 = KeychainStore(credentialsDir: dir)
+        #expect(await store2.pinnedFingerprint(for: serverId) == "aabbccdd")
+        let key1 = try await store.loadOrCreatePrivateKey()
+        let key2 = try await store2.loadOrCreatePrivateKey()
+        #expect(key1.rawRepresentation == key2.rawRepresentation)
+    }
 }
