@@ -114,10 +114,10 @@ impl ServerContext {
             .remove(&session_id);
     }
 
-    pub fn resolve_player_art(&self, player: &mut CorePlayerState) {
+    pub async fn resolve_player_art(&self, player: &mut CorePlayerState) {
         if player.metadata.art_hash.is_none() {
             if let Some(url) = player.metadata.art_url.as_deref() {
-                if let Some(hash) = self.art_cache.register_art_url(url) {
+                if let Some(hash) = self.art_cache.register_art_url_async(url).await {
                     player.metadata.art_hash = Some(hash);
                 }
             }
@@ -473,7 +473,7 @@ async fn handle_authenticated_session(
     // 2. Send initial PlayerSnapshot
     if let Ok(mut players) = ctx.media.list_players().await {
         for p in &mut players {
-            ctx.resolve_player_art(p);
+            ctx.resolve_player_art(p).await;
         }
         let active_player_id = pick_active_player_id(&players);
         let snap = Envelope::new(
@@ -522,7 +522,7 @@ async fn handle_authenticated_session(
             media_evt = media_rx.recv() => {
                 match media_evt {
                     Ok(MediaEvent::PlayerUpdated(mut p)) => {
-                        ctx.resolve_player_art(&mut p);
+                        ctx.resolve_player_art(&mut p).await;
                         let env = Envelope::new(
                             seq,
                             envelope::Payload::PlayerUpdated(PlayerUpdated {
@@ -547,7 +547,7 @@ async fn handle_authenticated_session(
                     Err(broadcast::error::RecvError::Lagged(_)) => {
                         if let Ok(mut players) = ctx.media.list_players().await {
                             for p in &mut players {
-                                ctx.resolve_player_art(p);
+                                ctx.resolve_player_art(p).await;
                             }
                             let active_player_id = pick_active_player_id(&players);
                             let env = Envelope::new(

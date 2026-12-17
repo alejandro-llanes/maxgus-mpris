@@ -419,7 +419,7 @@ async fn fetch_player_state(conn: &Connection, player_id: &str) -> Result<Player
 
     let root_map = props.get_all(root_iface).await.unwrap_or_default();
     let player_map = props
-        .get_all(player_iface)
+        .get_all(player_iface.clone())
         .await
         .map_err(|e| CoreError::Backend(format!("GetAll(Player) failed for {player_id}: {e}")))?;
 
@@ -443,7 +443,15 @@ async fn fetch_player_state(conn: &Connection, player_id: &str) -> Result<Player
     let shuffle = get_bool(&player_map, "Shuffle").unwrap_or(false);
     let rate = get_f64(&player_map, "Rate").unwrap_or(1.0);
     let volume = get_f64(&player_map, "Volume");
-    let position_us = get_i64(&player_map, "Position").unwrap_or(0);
+    let position_us = match get_i64(&player_map, "Position") {
+        Some(pos) => pos,
+        None => props
+            .get(player_iface, "Position")
+            .await
+            .ok()
+            .and_then(|v| value_to_i64(&v))
+            .unwrap_or(0),
+    };
 
     let metadata = player_map
         .get("Metadata")
@@ -476,62 +484,98 @@ async fn fetch_player_state(conn: &Connection, player_id: &str) -> Result<Player
     })
 }
 
+fn unwrap_variant<'a>(mut val: &'a Value<'a>) -> &'a Value<'a> {
+    while let Value::Value(inner) = val {
+        val = inner.as_ref();
+    }
+    val
+}
+
+fn value_to_string(val: &Value<'_>) -> Option<String> {
+    match unwrap_variant(val) {
+        Value::Str(s) => Some(s.as_str().to_string()),
+        Value::ObjectPath(p) => Some(p.as_str().to_string()),
+        _ => None,
+    }
+}
+
+fn value_to_string_list(val: &Value<'_>) -> Vec<String> {
+    match unwrap_variant(val) {
+        Value::Array(arr) => arr
+            .iter()
+            .filter_map(value_to_string)
+            .filter(|s| !s.is_empty())
+            .collect(),
+        Value::Str(s) if !s.is_empty() => vec![s.as_str().to_string()],
+        _ => Vec::new(),
+    }
+}
+
+fn value_to_i64(val: &Value<'_>) -> Option<i64> {
+    match unwrap_variant(val) {
+        Value::I64(n) => Some(*n),
+        Value::U64(n) => Some(*n as i64),
+        Value::I32(n) => Some(*n as i64),
+        Value::U32(n) => Some(*n as i64),
+        Value::F64(n) => Some(*n as i64),
+        _ => None,
+    }
+}
+
 fn parse_metadata(val: &OwnedValue) -> TrackMetadata {
-    let Ok(dict) = <&zbus::zvariant::Dict>::try_from(val) else {
+    let inner: &Value<'_> = unwrap_variant(val);
+    let Value::Dict(dict) = inner else {
         return TrackMetadata::default();
     };
 
     let mut meta = TrackMetadata::default();
+    let mut album_artists: Vec<String> = Vec::new();
+
     for (k, v) in dict.iter() {
-        let Ok(key) = <&str>::try_from(k) else {
+        let Some(key) = value_to_string(k) else {
             continue;
         };
-        match key {
+        match key.as_str() {
             "mpris:trackid" => {
-                if let Ok(p) = <&ObjectPath>::try_from(v) {
-                    meta.track_id = p.as_str().to_string();
-                } else if let Ok(s) = <&str>::try_from(v) {
-                    meta.track_id = s.to_string();
+                if let Some(s) = value_to_string(v) {
+                    meta.track_id = s;
                 }
             }
             "xesam:title" => {
-                if let Ok(s) = <&str>::try_from(v) {
-                    meta.title = s.to_string();
+                if let Some(s) = value_to_string(v) {
+                    meta.title = s;
                 }
             }
             "xesam:album" => {
-                if let Ok(s) = <&str>::try_from(v) {
-                    meta.album = s.to_string();
+                if let Some(s) = value_to_string(v) {
+                    meta.album = s;
                 }
             }
             "xesam:artist" => {
-                if let Ok(arr) = <&zbus::zvariant::Array>::try_from(v) {
-                    meta.artists = arr
-                        .iter()
-                        .filter_map(|item| <&str>::try_from(item).ok().map(String::from))
-                        .collect();
-                } else if let Ok(s) = <&str>::try_from(v) {
-                    meta.artists = vec![s.to_string()];
+                let artists = value_to_string_list(v);
+                if !artists.is_empty() {
+                    meta.artists = artists;
                 }
             }
+            "xesam:albumArtist" => {
+                album_artists = value_to_string_list(v);
+            }
             "mpris:length" => {
-                if let Ok(len) = i64::try_from(v) {
+                if let Some(len) = value_to_i64(v) {
                     meta.length_us = len;
-                } else if let Ok(len) = u64::try_from(v) {
-                    meta.length_us = len as i64;
                 }
             }
             "mpris:artUrl" => {
-                if let Ok(s) = <&str>::try_from(v) {
+                if let Some(s) = value_to_string(v) {
                     if !s.is_empty() {
-                        meta.art_url = Some(s.to_string());
+                        meta.art_url = Some(s);
                     }
                 }
             }
             "xesam:url" => {
-                if let Ok(s) = <&str>::try_from(v) {
+                if let Some(s) = value_to_string(v) {
                     if !s.is_empty() {
-                        meta.url = Some(s.to_string());
+                        meta.url = Some(s);
                     }
                 }
             }
@@ -539,28 +583,35 @@ fn parse_metadata(val: &OwnedValue) -> TrackMetadata {
         }
     }
 
+    if meta.artists.is_empty() && !album_artists.is_empty() {
+        meta.artists = album_artists;
+    }
+
     meta
 }
 
 fn get_string(map: &HashMap<String, OwnedValue>, key: &str) -> Option<String> {
-    map.get(key)
-        .and_then(|v| <&str>::try_from(v).ok().map(String::from))
+    map.get(key).and_then(|v| value_to_string(v))
 }
 
 fn get_bool(map: &HashMap<String, OwnedValue>, key: &str) -> Option<bool> {
-    map.get(key).and_then(|v| bool::try_from(v).ok())
+    map.get(key).and_then(|v| match unwrap_variant(v) {
+        Value::Bool(b) => Some(*b),
+        _ => None,
+    })
 }
 
 fn get_f64(map: &HashMap<String, OwnedValue>, key: &str) -> Option<f64> {
-    map.get(key).and_then(|v| f64::try_from(v).ok())
+    map.get(key).and_then(|v| match unwrap_variant(v) {
+        Value::F64(n) => Some(*n),
+        Value::I64(n) => Some(*n as f64),
+        Value::U64(n) => Some(*n as f64),
+        _ => None,
+    })
 }
 
 fn get_i64(map: &HashMap<String, OwnedValue>, key: &str) -> Option<i64> {
-    map.get(key).and_then(|v| {
-        i64::try_from(v)
-            .ok()
-            .or_else(|| u64::try_from(v).ok().map(|u| u as i64))
-    })
+    map.get(key).and_then(|v| value_to_i64(v))
 }
 
 /// In-memory mock `MediaBackend` for development, automated tests, and non-Linux hosts (`--mock`).
@@ -726,5 +777,50 @@ impl MediaBackend for MockMediaBackend {
 
     fn subscribe(&self) -> broadcast::Receiver<MediaEvent> {
         self.events_tx.subscribe()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use zbus::zvariant::Value;
+
+    #[test]
+    fn parses_spotify_a_sv_metadata_with_nested_variants() {
+        // Real D-Bus `Metadata` property has signature `a{sv}`, where every dict value is a Variant.
+        let mut map: HashMap<String, Value<'_>> = HashMap::new();
+        map.insert(
+            "mpris:trackid".into(),
+            Value::new(ObjectPath::try_from("/com/spotify/track/5k0LL4yfTRr1hNBUeg8UPV").unwrap()),
+        );
+        map.insert("mpris:length".into(), Value::new(127_852_000u64));
+        map.insert(
+            "mpris:artUrl".into(),
+            Value::new("https://i.scdn.co/image/ab67616d0000b2737e5b820e98c82c3b73a5298d"),
+        );
+        map.insert("xesam:album".into(), Value::new("Bruises"));
+        map.insert("xesam:title".into(), Value::new("Bruises"));
+        map.insert("xesam:artist".into(), Value::new(vec!["KREZUS"]));
+        map.insert(
+            "xesam:url".into(),
+            Value::new("https://open.spotify.com/track/5k0LL4yfTRr1hNBUeg8UPV"),
+        );
+
+        let owned = OwnedValue::try_from(Value::from(map)).expect("build a{sv} OwnedValue");
+        let meta = parse_metadata(&owned);
+
+        assert_eq!(meta.track_id, "/com/spotify/track/5k0LL4yfTRr1hNBUeg8UPV");
+        assert_eq!(meta.title, "Bruises");
+        assert_eq!(meta.album, "Bruises");
+        assert_eq!(meta.artists, vec!["KREZUS".to_string()]);
+        assert_eq!(meta.length_us, 127_852_000);
+        assert_eq!(
+            meta.art_url.as_deref(),
+            Some("https://i.scdn.co/image/ab67616d0000b2737e5b820e98c82c3b73a5298d")
+        );
+        assert_eq!(
+            meta.url.as_deref(),
+            Some("https://open.spotify.com/track/5k0LL4yfTRr1hNBUeg8UPV")
+        );
     }
 }
