@@ -1,13 +1,19 @@
 [Unit]
-Description=Maxgus MPRIS Network Daemon
-After=graphical-session.target pipewire-pulse.service
+Description=Maxgus MPRIS Network Daemon (MPRIS2 + PipeWire/PulseAudio over TLS 1.3 mTLS)
+Documentation=https://github.com/alejandro-llanes/maxgus-mpris
+After=graphical-session.target network-online.target pipewire-pulse.service pulseaudio.service
+Wants=network-online.target
 PartOf=graphical-session.target
 
 [Service]
 Type=simple
+Environment=RUST_LOG=info
 ExecStart=%h/.local/bin/maxgus-mprisd
 Restart=on-failure
 RestartSec=3
+TimeoutStopSec=10
+NoNewPrivileges=yes
+PrivateTmp=yes
 
 [Install]
-WantedBy=graphical-session.target
+WantedBy=graphical-session.target default.target

@@ -1,0 +1,16 @@
+# Maxgus MPRIS Daemon configuration
+# Default location: $XDG_CONFIG_HOME/maxgus-mpris/config.toml (usually ~/.config/maxgus-mpris/config.toml)
+
+# Address and port for the TLS 1.3 + mTLS WebSocket listener.
+# Use "0.0.0.0:9876" for LAN/Tailscale or bind to a specific interface IP.
+bind = "0.0.0.0:9876"
+
+# Advertise `_maxgus-mpris._tcp.local.` via mDNS/Bonjour for zero-config discovery.
+enable_mdns = true
+
+# Enable on-demand audio spectrum capture for the client visualizer.
+enable_spectrum = true
+
+# Optional extra DNS names or IP addresses to embed as TLS Subject Alternative Names
+# (e.g., Tailscale MagicDNS hostname or static VPN IP).
+extra_tls_sans = []

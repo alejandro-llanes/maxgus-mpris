@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  rust-server:
+    name: Rust Server (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server -> target
+
+      - name: Run unit and E2E mTLS tests
+        working-directory: server
+        run: cargo test --workspace --locked
+
+      - name: Build release binaries
+        working-directory: server
+        run: cargo build --release --bins --locked
+
+  macos-client:
+    name: macOS SwiftUI Client
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and test Swift client
+        working-directory: client
+        run: swift test
+
+  scripts:
+    name: Shell Scripts Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Syntax check installer and packaging scripts
+        run: |
+          bash -n scripts/install-server.sh
+          bash -n scripts/package-macos-dmg.sh
+          shellcheck -S warning scripts/install-server.sh scripts/package-macos-dmg.sh

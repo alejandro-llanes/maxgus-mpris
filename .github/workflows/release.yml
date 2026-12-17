@@ -1,0 +1,192 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to create and publish (e.g. v0.1.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  resolve-tag:
+    name: Resolve Release Tag
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          case "$TAG" in
+            v*) ;;
+            *) TAG="v${TAG}" ;;
+          esac
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+  build-server:
+    name: Server (${{ matrix.target }})
+    needs: resolve-tag
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            cross_arm64: false
+          - os: ubuntu-latest
+            target: aarch64-unknown-linux-gnu
+            cross_arm64: true
+          - os: macos-15
+            target: aarch64-apple-darwin
+            cross_arm64: false
+          - os: macos-15
+            target: x86_64-apple-darwin
+            cross_arm64: false
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux ARM64 cross-compiler
+        if: matrix.cross_arm64
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-aarch64-linux-gnu
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server -> target
+          key: ${{ matrix.target }}
+
+      - name: Build maxgus-mprisd and maxgus-mpris-ctl
+        working-directory: server
+        env:
+          CC_aarch64_unknown_linux_gnu: aarch64-linux-gnu-gcc
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
+        run: |
+          cargo build --release --locked --target ${{ matrix.target }} --bin maxgus-mprisd --bin maxgus-mpris-ctl
+
+      - name: Package server release tarball
+        env:
+          TAG: ${{ needs.resolve-tag.outputs.tag }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          BUNDLE="maxgus-mpris-server-${TAG}-${TARGET}"
+          STAGE="dist/${BUNDLE}"
+          mkdir -p "${STAGE}/bin" "${STAGE}/systemd" "${STAGE}/launchd"
+          cp "server/target/${TARGET}/release/maxgus-mprisd" "${STAGE}/bin/"
+          cp "server/target/${TARGET}/release/maxgus-mpris-ctl" "${STAGE}/bin/"
+          chmod 0755 "${STAGE}/bin/maxgus-mprisd" "${STAGE}/bin/maxgus-mpris-ctl"
+          cp "server/crates/maxgus-mprisd/systemd/maxgus-mprisd.service" "${STAGE}/systemd/"
+          cp "server/crates/maxgus-mprisd/launchd/com.maxgus.mprisd.plist" "${STAGE}/launchd/"
+          cp "server/crates/maxgus-mprisd/config.example.toml" "${STAGE}/"
+          cp "scripts/install-server.sh" "${STAGE}/install.sh"
+          chmod 0755 "${STAGE}/install.sh"
+          cp "README.md" "${STAGE}/"
+          tar -C dist -czf "dist/${BUNDLE}.tar.gz" "${BUNDLE}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: server-${{ matrix.target }}
+          path: dist/maxgus-mpris-server-*.tar.gz
+
+  build-macos-client:
+    name: macOS Client (.dmg Universal)
+    needs: resolve-tag
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run Swift unit tests
+        working-directory: client
+        run: swift test
+
+      - name: Import Developer ID certificate (optional)
+        if: ${{ secrets.MACOS_CERT_BASE64 != '' }}
+        env:
+          MACOS_CERT_BASE64: ${{ secrets.MACOS_CERT_BASE64 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: |
+          KEYCHAIN_PATH="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASS="$(uuidgen)"
+          echo "$MACOS_CERT_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security import "$RUNNER_TEMP/cert.p12" -P "$MACOS_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security list-keychain -d user -s "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+
+      - name: Build Universal .app and .dmg
+        env:
+          TAG: ${{ needs.resolve-tag.outputs.tag }}
+          CODESIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY || '-' }}
+        run: |
+          chmod +x scripts/package-macos-dmg.sh
+          ./scripts/package-macos-dmg.sh --version "${TAG}" --universal --output-dir dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-client-dmg
+          path: dist/Maxgus-Mpris-*.dmg
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [resolve-tag, build-server, build-macos-client]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Attach installer script and generate SHA256SUMS.txt
+        run: |
+          cp scripts/install-server.sh release-assets/install-server.sh
+          chmod 0755 release-assets/install-server.sh
+          (
+            cd release-assets
+            sha256sum maxgus-mpris-server-*.tar.gz Maxgus-Mpris-*.dmg install-server.sh > SHA256SUMS.txt
+          )
+          ls -lh release-assets
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.resolve-tag.outputs.tag }}
+          name: Maxgus MPRIS ${{ needs.resolve-tag.outputs.tag }}
+          generate_release_notes: true
+          files: |
+            release-assets/maxgus-mpris-server-*.tar.gz
+            release-assets/Maxgus-Mpris-*.dmg
+            release-assets/install-server.sh
+            release-assets/SHA256SUMS.txt
+          body: |
+            ## Installation
+
+            ### Server (Linux `systemd --user` / macOS `launchd`)
+            Download and run the installer script (supports both Linux x86_64/aarch64 and macOS arm64/x86_64):
+            ```bash
+            # Or extract a server tarball and run ./install.sh
+            ./install-server.sh --version ${{ needs.resolve-tag.outputs.tag }}
+            ```
+
+            ### macOS Menu-Bar Client
+            Download **`Maxgus-Mpris-${{ needs.resolve-tag.outputs.tag }}-macos-universal.dmg`**, open it, and drag **Maxgus MPRIS.app** into **Applications**.

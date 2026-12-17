@@ -16,6 +16,10 @@
 *.xcworkspace/xcuserdata/
 *.xcuserstate
 
+# Packaging / release outputs
+/dist/
+*.dmg
+
 # Local secrets / dev certs
 *.pem
 *.key
