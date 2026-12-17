@@ -1,0 +1,34 @@
+[package]
+name = "maxgus-mpris-net"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+bytes.workspace = true
+futures-util.workspace = true
+hex.workspace = true
+http.workspace = true
+maxgus-mpris-audio = { path = "../maxgus-mpris-audio" }
+maxgus-mpris-core = { path = "../maxgus-mpris-core" }
+mdns-sd.workspace = true
+prost.workspace = true
+rand.workspace = true
+rcgen.workspace = true
+rustls.workspace = true
+rustls-pemfile.workspace = true
+rustls-pki-types.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+tokio-rustls.workspace = true
+tokio-tungstenite.workspace = true
+toml.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+maxgus-mpris-linux = { path = "../maxgus-mpris-linux" }
+tempfile = "3.14"

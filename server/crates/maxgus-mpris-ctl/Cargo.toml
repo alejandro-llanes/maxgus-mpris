@@ -1,0 +1,13 @@
+[package]
+name = "maxgus-mpris-ctl"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+maxgus-mpris-core = { path = "../maxgus-mpris-core" }
+maxgus-mpris-net = { path = "../maxgus-mpris-net" }
+serde_json.workspace = true
+tokio.workspace = true

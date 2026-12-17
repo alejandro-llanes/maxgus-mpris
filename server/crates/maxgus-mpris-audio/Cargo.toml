@@ -1,0 +1,15 @@
+[package]
+name = "maxgus-mpris-audio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+bytes.workspace = true
+maxgus-mpris-core = { path = "../maxgus-mpris-core" }
+rustfft.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true

@@ -1,0 +1,13 @@
+[package]
+name = "maxgus-mpris-linux"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+futures-util.workspace = true
+maxgus-mpris-core = { path = "../maxgus-mpris-core" }
+tokio.workspace = true
+tracing.workspace = true
+zbus.workspace = true

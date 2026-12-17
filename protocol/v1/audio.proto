@@ -1,0 +1,69 @@
+syntax = "proto3";
+
+package maxgus.mpris.v1;
+
+message AudioSink {
+  string sink_id = 1;       // PulseAudio/PipeWire sink name
+  string description = 2;   // Human-readable name (e.g., "WH-1000XM5 Headphones")
+  string active_port = 3;   // e.g., "analog-output-headphones"
+  string icon_hint = 4;     // e.g., "headphones", "speakers", "hdmi", "bluetooth"
+  double volume = 5;        // 0.0..1.0 (or >1.0 if soft-boost enabled)
+  bool muted = 6;
+  bool is_default = 7;
+  bool available = 8;
+}
+
+message AudioStream {
+  uint32 stream_id = 1;     // Sink input index
+  string app_name = 2;      // e.g., "Firefox", "Spotify"
+  string media_name = 3;    // e.g., "YouTube"
+  string sink_id = 4;       // Currently routed output sink
+  double volume = 5;
+  bool muted = 6;
+}
+
+message AudioSnapshot {
+  repeated AudioSink sinks = 1;
+  string default_sink_id = 2;
+  repeated AudioStream streams = 3;
+}
+
+message AudioUpdated {
+  AudioSnapshot snapshot = 1;
+}
+
+message AudioCommand {
+  oneof action {
+    SetSinkVolume set_sink_volume = 1;
+    SetSinkMute set_sink_mute = 2;
+    string set_default_sink = 3;
+    SetStreamVolume set_stream_volume = 4;
+    SetStreamMute set_stream_mute = 5;
+    MoveStreamToSink move_stream_to_sink = 6;
+  }
+}
+
+message SetSinkVolume {
+  string sink_id = 1; // Empty string targets the current default sink
+  double volume = 2;  // 0.0..1.5
+}
+
+message SetSinkMute {
+  string sink_id = 1; // Empty string targets the current default sink
+  bool muted = 2;
+}
+
+message SetStreamVolume {
+  uint32 stream_id = 1;
+  double volume = 2;
+}
+
+message SetStreamMute {
+  uint32 stream_id = 1;
+  bool muted = 2;
+}
+
+message MoveStreamToSink {
+  uint32 stream_id = 1;
+  string target_sink_id = 2;
+}

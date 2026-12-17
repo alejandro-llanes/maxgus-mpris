@@ -1,0 +1,25 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Rust
+/server/target/
+**/target/
+**/*.rs.bk
+
+# Swift / Xcode
+/client/.build/
+/client/.swiftpm/
+**/DerivedData/
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+*.xcuserstate
+
+# Local secrets / dev certs
+*.pem
+*.key
+*.crt
+*.p12
+.env
+.env.local

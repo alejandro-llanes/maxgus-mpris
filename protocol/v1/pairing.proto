@@ -1,0 +1,31 @@
+syntax = "proto3";
+
+package maxgus.mpris.v1;
+
+message PairRequest {
+  string device_name = 1;
+  string platform = 2; // e.g., "macos", "linux", "windows"
+  bytes client_public_key_der = 3;
+  bytes client_nonce = 4; // 32 random bytes
+}
+
+message PairPending {
+  string request_id = 1;
+  bytes server_nonce = 2; // 32 random bytes
+  uint64 expires_at_unix = 3;
+}
+
+enum PairDecision {
+  PAIR_DECISION_UNSPECIFIED = 0;
+  PAIR_DECISION_APPROVED = 1;
+  PAIR_DECISION_REJECTED = 2;
+  PAIR_DECISION_EXPIRED = 3;
+}
+
+message PairResult {
+  string request_id = 1;
+  PairDecision decision = 2;
+  string device_id = 3;
+  bytes signed_client_cert_der = 4; // Optional server-CA signed cert
+  string reason = 5;
+}

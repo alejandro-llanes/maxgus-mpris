@@ -1,0 +1,102 @@
+syntax = "proto3";
+
+package maxgus.mpris.v1;
+
+enum PlaybackStatus {
+  PLAYBACK_STATUS_UNSPECIFIED = 0;
+  PLAYBACK_STATUS_PLAYING = 1;
+  PLAYBACK_STATUS_PAUSED = 2;
+  PLAYBACK_STATUS_STOPPED = 3;
+}
+
+enum LoopStatus {
+  LOOP_STATUS_UNSPECIFIED = 0;
+  LOOP_STATUS_NONE = 1;
+  LOOP_STATUS_TRACK = 2;
+  LOOP_STATUS_PLAYLIST = 3;
+}
+
+message TrackMetadata {
+  string track_id = 1;
+  string title = 2;
+  repeated string artists = 3;
+  string album = 4;
+  int64 length_us = 5;
+  string art_hash = 6; // Content hash served via ArtRequest/ArtResponse
+  string url = 7;
+}
+
+message PlayerCapabilities {
+  bool can_control = 1;
+  bool can_play = 2;
+  bool can_pause = 3;
+  bool can_go_next = 4;
+  bool can_go_previous = 5;
+  bool can_seek = 6;
+  bool can_raise = 7;
+  bool can_quit = 8;
+}
+
+message PlayerState {
+  string player_id = 1; // e.g., "org.mpris.MediaPlayer2.spotify"
+  string identity = 2;  // e.g., "Spotify"
+  PlaybackStatus playback_status = 3;
+  LoopStatus loop_status = 4;
+  bool shuffle = 5;
+  double rate = 6;
+  optional double volume = 7; // 0.0..1.0+ if exposed by player
+  int64 position_us = 8;
+  uint64 observed_at_unix_ms = 9;
+  TrackMetadata metadata = 10;
+  PlayerCapabilities capabilities = 11;
+}
+
+message PlayerSnapshot {
+  repeated PlayerState players = 1;
+  string active_player_id = 2;
+}
+
+message PlayerUpdated {
+  PlayerState player = 1;
+}
+
+message PlayerRemoved {
+  string player_id = 1;
+}
+
+message PlayerCommand {
+  string player_id = 1;
+
+  oneof action {
+    bool play = 10;
+    bool pause = 11;
+    bool play_pause = 12;
+    bool stop = 13;
+    bool next = 14;
+    bool previous = 15;
+    int64 seek_offset_us = 16;
+    SetPositionRequest set_position = 17;
+    double set_volume = 18;
+    bool set_shuffle = 19;
+    LoopStatus set_loop_status = 20;
+    string open_uri = 21;
+    bool raise = 22;
+    bool quit = 23;
+  }
+}
+
+message SetPositionRequest {
+  string track_id = 1;
+  int64 position_us = 2;
+}
+
+message ArtRequest {
+  string art_hash = 1;
+  uint32 max_dimension = 2; // e.g., 512
+}
+
+message ArtResponse {
+  string art_hash = 1;
+  string mime_type = 2; // e.g., "image/webp" or "image/jpeg"
+  bytes data = 3;
+}

@@ -1,0 +1,62 @@
+syntax = "proto3";
+
+package maxgus.mpris.v1;
+
+import "v1/mpris.proto";
+import "v1/audio.proto";
+import "v1/pairing.proto";
+import "v1/spectrum.proto";
+
+// Top-level multiplexed message exchanged over /v1/ws and /v1/pair.
+message Envelope {
+  uint64 seq = 1;
+  uint64 timestamp_ms = 2;
+
+  oneof payload {
+    // Session / Health
+    Ping ping = 10;
+    Pong pong = 11;
+    ServerHello server_hello = 12;
+    ErrorMessage error = 13;
+
+    // Pairing (/v1/pair)
+    PairRequest pair_request = 20;
+    PairPending pair_pending = 21;
+    PairResult pair_result = 22;
+
+    // MPRIS Media
+    PlayerSnapshot player_snapshot = 30;
+    PlayerUpdated player_updated = 31;
+    PlayerRemoved player_removed = 32;
+    PlayerCommand player_command = 33;
+    ArtRequest art_request = 34;
+    ArtResponse art_response = 35;
+
+    // System Audio (PipeWire / PulseAudio)
+    AudioSnapshot audio_snapshot = 40;
+    AudioUpdated audio_updated = 41;
+    AudioCommand audio_command = 42;
+
+    // Real-time Audio Visualizer
+    SpectrumSubscription spectrum_subscription = 50;
+    SpectrumFrame spectrum_frame = 51;
+  }
+}
+
+message Ping {}
+message Pong {}
+
+message ServerHello {
+  string server_id = 1;
+  string hostname = 2;
+  string platform = 3; // e.g., "linux", "macos", "windows"
+  string version = 4;
+  bool supports_audio_control = 5;
+  bool supports_spectrum = 6;
+}
+
+message ErrorMessage {
+  string code = 1;
+  string message = 2;
+  uint64 in_reply_to_seq = 3;
+}
