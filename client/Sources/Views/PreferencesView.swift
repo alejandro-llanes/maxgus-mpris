@@ -30,7 +30,7 @@ public struct PreferencesView: View {
                     Label("General", systemImage: "gearshape")
                 }
         }
-        .frame(width: 540, height: 400)
+        .frame(width: 540, height: 450)
         .padding()
         .onAppear {
             launchAtLogin = state.launchAtLoginEnabled
@@ -161,9 +161,15 @@ public struct PreferencesView: View {
             }
 
             Section("Audio Visualizer") {
-                Picker("Preset", selection: $state.visualizerPreset) {
+                Picker("Visualization", selection: $state.visualizerPreset) {
                     ForEach(VisualizerPreset.allCases) { preset in
                         Text(preset.rawValue).tag(preset)
+                    }
+                }
+
+                Picker("Color palette", selection: $state.visualizerColorTheme) {
+                    ForEach(VisualizerColorTheme.allCases) { theme in
+                        Text(theme.rawValue).tag(theme)
                     }
                 }
 
@@ -171,6 +177,29 @@ public struct PreferencesView: View {
                     Text("16 bars").tag(16)
                     Text("24 bars").tag(24)
                     Text("32 bars").tag(32)
+                }
+
+                if state.visualizerPreset != .off {
+                    TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+                        let t = context.date.timeIntervalSinceReferenceDate
+                        let count = state.visualizerBandCount
+                        let sampleBands: [Double] = (0..<count).map { i in
+                            let x = Double(i) / Double(max(count - 1, 1))
+                            let envelope = 0.35 + 0.55 * sin(x * .pi)
+                            let wave = 0.45
+                                + 0.30 * sin(t * 3.2 + x * 6.0)
+                                + 0.20 * cos(t * 5.1 - x * 10.0)
+                            return min(max(wave * envelope, 0.08), 0.95)
+                        }
+                        SpectrumCanvasView(
+                            bands: sampleBands,
+                            preset: state.visualizerPreset,
+                            colorTheme: state.visualizerColorTheme,
+                            artworkData: state.activeArtworkData,
+                            height: 54
+                        )
+                    }
+                    .padding(.vertical, 4)
                 }
             }
         }

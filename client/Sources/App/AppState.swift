@@ -21,6 +21,7 @@ public struct ServerRuntimeState: Sendable {
 public final class AppState {
     private static let serversDefaultsKey = "maxgus.mpris.servers.v1"
     private static let visualizerPresetKey = "maxgus.mpris.visualizerPreset.v1"
+    private static let visualizerColorThemeKey = "maxgus.mpris.visualizerColorTheme.v1"
     private static let visualizerBandsKey = "maxgus.mpris.visualizerBands.v1"
     private static let menuBarStyleKey = "maxgus.mpris.menuBarStyle.v1"
 
@@ -37,6 +38,11 @@ public final class AppState {
         didSet {
             UserDefaults.standard.set(visualizerPreset.rawValue, forKey: Self.visualizerPresetKey)
             syncSpectrumSubscriptions()
+        }
+    }
+    public var visualizerColorTheme: VisualizerColorTheme = .neonCyber {
+        didSet {
+            UserDefaults.standard.set(visualizerColorTheme.rawValue, forKey: Self.visualizerColorThemeKey)
         }
     }
     public var visualizerBandCount: Int = 24 {
@@ -96,6 +102,14 @@ public final class AppState {
     public var activeArtworkData: Data? {
         guard let hash = activePlayer?.metadata.artHash, !hash.isEmpty else { return nil }
         return selectedRuntime.artworkByHash[hash]
+    }
+
+    public func cycleVisualizerPreset() {
+        visualizerPreset = visualizerPreset.nextActive
+    }
+
+    public func cycleVisualizerColorTheme() {
+        visualizerColorTheme = visualizerColorTheme.next
     }
 
     public func status(for serverId: UUID) -> ConnectionStatus {
@@ -443,6 +457,11 @@ public final class AppState {
            let preset = VisualizerPreset(rawValue: rawPreset)
         {
             visualizerPreset = preset
+        }
+        if let rawTheme = UserDefaults.standard.string(forKey: Self.visualizerColorThemeKey),
+           let theme = VisualizerColorTheme(rawValue: rawTheme)
+        {
+            visualizerColorTheme = theme
         }
         let savedBands = UserDefaults.standard.integer(forKey: Self.visualizerBandsKey)
         if savedBands >= 8 && savedBands <= 64 {

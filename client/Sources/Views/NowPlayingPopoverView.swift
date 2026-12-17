@@ -1,6 +1,13 @@
 import AppKit
 import SwiftUI
 
+private struct PopoverContentHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 320
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
 public struct NowPlayingPopoverView: View {
     @Bindable var state: AppState
     @Environment(\.openSettings) private var openSettings
@@ -8,39 +15,52 @@ public struct NowPlayingPopoverView: View {
     @State private var isDraggingScrubber = false
     @State private var scrubPositionFraction: Double = 0.0
     @State private var showAppMixer = false
+    @State private var measuredContentHeight: CGFloat = 340
+
+    private let maxPopoverHeight: CGFloat = 560
 
     public init(state: AppState) {
         self.state = state
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            headerBar
+        ScrollView(.vertical, showsIndicators: measuredContentHeight > maxPopoverHeight) {
+            VStack(alignment: .leading, spacing: 12) {
+                headerBar
 
-            if let server = state.selectedServer {
-                serverConnectionBanner(for: server)
+                if let server = state.selectedServer {
+                    serverConnectionBanner(for: server)
+                }
+
+                if let player = state.activePlayer {
+                    nowPlayingSection(player: player)
+                } else {
+                    emptyStateSection
+                }
+
+                if state.visualizerPreset != .off && state.selectedRuntime.status == .connected {
+                    visualizerSection
+                }
+
+                if !state.selectedRuntime.audio.sinks.isEmpty || state.selectedRuntime.status == .connected {
+                    Divider()
+                    systemAudioSection
+                }
             }
-
-            if let player = state.activePlayer {
-                nowPlayingSection(player: player)
-            } else {
-                emptyStateSection
-            }
-
-            if state.visualizerPreset != .off && state.selectedRuntime.status == .connected {
-                SpectrumCanvasView(
-                    bands: state.selectedRuntime.spectrumBands,
-                    preset: state.visualizerPreset
-                )
-            }
-
-            if !state.selectedRuntime.audio.sinks.isEmpty || state.selectedRuntime.status == .connected {
-                Divider()
-                systemAudioSection
+            .padding(14)
+            .background(
+                GeometryReader { proxy in
+                    Color.clear.preference(key: PopoverContentHeightKey.self, value: proxy.size.height)
+                }
+            )
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(width: 356, height: min(max(measuredContentHeight, 180), maxPopoverHeight))
+        .onPreferenceChange(PopoverContentHeightKey.self) { height in
+            if abs(height - measuredContentHeight) > 1 {
+                measuredContentHeight = height
             }
         }
-        .padding(14)
-        .frame(width: 340)
         .onAppear {
             state.isPopoverVisible = true
         }
@@ -58,38 +78,33 @@ public struct NowPlayingPopoverView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
-                Menu {
-                    ForEach(state.servers) { server in
-                        Button {
-                            state.selectedServerId = server.id
-                        } label: {
-                            HStack {
-                                Image(systemName: server.symbolName)
-                                Text(server.name)
-                                if server.id == state.selectedServer?.id {
-                                    Image(systemName: "checkmark")
-                                }
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(statusColor(state.selectedRuntime.status))
+                        .frame(width: 7, height: 7)
+
+                    Menu {
+                        ForEach(state.servers) { server in
+                            Button {
+                                state.selectedServerId = server.id
+                            } label: {
+                                Label(
+                                    server.name,
+                                    systemImage: server.id == state.selectedServer?.id ? "checkmark" : server.symbolName
+                                )
                             }
                         }
-                    }
-                } label: {
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(statusColor(state.selectedRuntime.status))
-                            .frame(width: 7, height: 7)
+                    } label: {
                         Text(state.selectedServer?.name ?? "Server")
                             .font(.subheadline.weight(.medium))
                             .lineLimit(1)
-                        Image(systemName: "chevron.down")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(.quaternary.opacity(0.7), in: Capsule())
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
                 }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4)
+                .background(.quaternary.opacity(0.65), in: Capsule())
             }
 
             // Player switcher if multiple players exist on the selected server
@@ -107,15 +122,10 @@ public struct NowPlayingPopoverView: View {
                         }
                     }
                 } label: {
-                    HStack(spacing: 4) {
-                        Text(active.identity)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                        Image(systemName: "chevron.up.chevron.down")
-                            .font(.system(size: 8))
-                            .foregroundStyle(.tertiary)
-                    }
+                    Text(active.identity)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
@@ -186,7 +196,7 @@ public struct NowPlayingPopoverView: View {
             HStack(spacing: 12) {
                 artworkView
                     .frame(width: 56, height: 56)
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(player.metadata.title)
@@ -311,6 +321,74 @@ public struct NowPlayingPopoverView: View {
         }
     }
 
+    // MARK: - Visualizer with Quick Preset & Color Theme Switchers
+
+    private var visualizerSection: some View {
+        VStack(spacing: 6) {
+            SpectrumCanvasView(
+                bands: state.selectedRuntime.spectrumBands,
+                preset: state.visualizerPreset,
+                colorTheme: state.visualizerColorTheme,
+                artworkData: state.activeArtworkData,
+                height: 58
+            )
+            .contentShape(Rectangle())
+            .onTapGesture {
+                state.cycleVisualizerPreset()
+            }
+            .help("Click to cycle visualizer style")
+
+            HStack(spacing: 8) {
+                Menu {
+                    ForEach(VisualizerPreset.allCases) { preset in
+                        Button {
+                            state.visualizerPreset = preset
+                        } label: {
+                            Label(
+                                preset.rawValue,
+                                systemImage: preset == state.visualizerPreset ? "checkmark" : "waveform"
+                            )
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "waveform")
+                        Text(state.visualizerPreset.rawValue)
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+
+                Spacer()
+
+                Menu {
+                    ForEach(VisualizerColorTheme.allCases) { theme in
+                        Button {
+                            state.visualizerColorTheme = theme
+                        } label: {
+                            Label(
+                                theme.rawValue,
+                                systemImage: theme == state.visualizerColorTheme ? "checkmark" : "paintpalette"
+                            )
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "paintpalette.fill")
+                        Text(state.visualizerColorTheme.rawValue)
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+            }
+            .padding(.horizontal, 2)
+        }
+    }
+
     @ViewBuilder
     private var artworkView: some View {
         if let data = state.activeArtworkData, let nsImage = NSImage(data: data) {
@@ -319,7 +397,7 @@ public struct NowPlayingPopoverView: View {
                 .aspectRatio(contentMode: .fill)
         } else {
             ZStack {
-                RoundedRectangle(cornerRadius: 10)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(.quaternary)
                 Image(systemName: "music.note")
                     .font(.title3)
@@ -354,7 +432,7 @@ public struct NowPlayingPopoverView: View {
         .padding(.vertical, 12)
     }
 
-    // MARK: - System Audio (Volume, Mute, Sink Picker, App Mixer)
+    // MARK: - System Audio (Volume, Mute, Sink Picker, Scrollable App Mixer)
 
     private var systemAudioSection: some View {
         let sinks = state.selectedRuntime.audio.sinks
@@ -409,9 +487,6 @@ public struct NowPlayingPopoverView: View {
                             Text(state.defaultSink?.description ?? "Select Output Sink")
                                 .lineLimit(1)
                             Spacer()
-                            Image(systemName: "chevron.up.chevron.down")
-                                .font(.caption2)
-                                .foregroundStyle(.tertiary)
                         }
                         .font(.caption)
                         .padding(.horizontal, 8)
@@ -430,70 +505,80 @@ public struct NowPlayingPopoverView: View {
                                 .foregroundStyle(showAppMixer ? Color.accentColor : Color.secondary)
                         }
                         .buttonStyle(.borderless)
-                        .help("Per-Application Mixer")
+                        .help(showAppMixer ? "Hide Per-Application Mixer" : "Show Per-Application Mixer (\(streams.count))")
                     }
                 }
             }
 
             if showAppMixer && !streams.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(streams) { stream in
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack {
-                                Text(stream.appName)
-                                    .font(.caption2.weight(.medium))
-                                if !stream.mediaName.isEmpty {
-                                    Text("· \(stream.mediaName)")
-                                        .font(.caption2)
-                                        .foregroundStyle(.tertiary)
-                                        .lineLimit(1)
-                                }
-                                Spacer()
-                                Menu {
-                                    ForEach(sinks) { sink in
-                                        Button {
-                                            state.moveStream(streamId: stream.streamId, toSinkId: sink.sinkId)
-                                        } label: {
-                                            Label(
-                                                sink.description,
-                                                systemImage: sink.sinkId == stream.sinkId ? "checkmark" : sink.sfSymbolName
-                                            )
-                                        }
+                let mixerHeight = min(CGFloat(streams.count) * 58.0, 190.0)
+                ScrollView(.vertical, showsIndicators: streams.count > 3) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(streams) { stream in
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack {
+                                    Text(stream.appName)
+                                        .font(.caption2.weight(.medium))
+                                    if !stream.mediaName.isEmpty {
+                                        Text("· \(stream.mediaName)")
+                                            .font(.caption2)
+                                            .foregroundStyle(.tertiary)
+                                            .lineLimit(1)
                                     }
-                                } label: {
-                                    Image(systemName: "arrow.triangle.branch")
-                                        .font(.caption2)
+                                    Spacer()
+                                    Menu {
+                                        ForEach(sinks) { sink in
+                                            Button {
+                                                state.moveStream(streamId: stream.streamId, toSinkId: sink.sinkId)
+                                            } label: {
+                                                Label(
+                                                    sink.description,
+                                                    systemImage: sink.sinkId == stream.sinkId ? "checkmark" : sink.sfSymbolName
+                                                )
+                                            }
+                                        }
+                                    } label: {
+                                        Image(systemName: "arrow.triangle.branch")
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    .menuStyle(.borderlessButton)
+                                    .fixedSize()
+                                    .help("Move stream to output sink")
+                                }
+
+                                HStack(spacing: 6) {
+                                    Button {
+                                        state.toggleStreamMute(streamId: stream.streamId)
+                                    } label: {
+                                        Image(systemName: stream.muted ? "speaker.slash.fill" : "speaker.wave.1.fill")
+                                            .font(.caption2)
+                                            .foregroundStyle(stream.muted ? .red : .secondary)
+                                    }
+                                    .buttonStyle(.borderless)
+
+                                    Slider(
+                                        value: Binding(
+                                            get: { stream.volume },
+                                            set: { state.setStreamVolume(streamId: stream.streamId, volume: $0) }
+                                        ),
+                                        in: 0...1.0
+                                    )
+                                    .controlSize(.mini)
+
+                                    Text("\(Int((stream.volume * 100).rounded()))%")
+                                        .font(.caption2.monospacedDigit())
                                         .foregroundStyle(.secondary)
+                                        .frame(width: 28, alignment: .trailing)
                                 }
-                                .menuStyle(.borderlessButton)
-                                .fixedSize()
-                                .help("Move stream to output sink")
                             }
-
-                            HStack(spacing: 6) {
-                                Button {
-                                    state.toggleStreamMute(streamId: stream.streamId)
-                                } label: {
-                                    Image(systemName: stream.muted ? "speaker.slash.fill" : "speaker.wave.1.fill")
-                                        .font(.caption2)
-                                        .foregroundStyle(stream.muted ? .red : .secondary)
-                                }
-                                .buttonStyle(.borderless)
-
-                                Slider(
-                                    value: Binding(
-                                        get: { stream.volume },
-                                        set: { state.setStreamVolume(streamId: stream.streamId, volume: $0) }
-                                    ),
-                                    in: 0...1.0
-                                )
-                                .controlSize(.mini)
-                            }
+                            .padding(6)
+                            .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 6))
                         }
-                        .padding(6)
-                        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 6))
                     }
+                    .padding(.trailing, streams.count > 3 ? 6 : 0)
                 }
+                .frame(height: mixerHeight)
             }
         }
     }

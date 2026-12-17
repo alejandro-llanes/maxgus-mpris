@@ -38,11 +38,41 @@ public enum ConnectionStatus: String, Sendable, Equatable {
 
 public enum VisualizerPreset: String, Sendable, Codable, CaseIterable, Identifiable {
     case bars = "Classic Bars"
+    case ledBlocks = "LED Meter"
     case mirrored = "Mirrored Wave"
+    case ribbon = "Neon Ribbon"
     case glow = "Ambient Glow"
+    case radial = "Arc Burst"
+    case dots = "Particle Peaks"
     case off = "Off"
 
     public var id: String { rawValue }
+
+    public var nextActive: VisualizerPreset {
+        let active: [VisualizerPreset] = [.bars, .ledBlocks, .mirrored, .ribbon, .glow, .radial, .dots]
+        guard let idx = active.firstIndex(of: self) else { return .bars }
+        return active[(idx + 1) % active.count]
+    }
+}
+
+public enum VisualizerColorTheme: String, Sendable, Codable, CaseIterable, Identifiable {
+    case neonCyber = "Neon Cyber"
+    case sunsetSynth = "Sunset Synth"
+    case aurora = "Aurora"
+    case studioVU = "Studio VU"
+    case fire = "Fire & Ember"
+    case oceanic = "Oceanic"
+    case rainbow = "Rainbow Prism"
+    case adaptive = "Adaptive (Album Art)"
+    case accent = "System Accent"
+
+    public var id: String { rawValue }
+
+    public var next: VisualizerColorTheme {
+        let all = Self.allCases
+        guard let idx = all.firstIndex(of: self) else { return .neonCyber }
+        return all[(idx + 1) % all.count]
+    }
 }
 
 public enum MenuBarDisplayStyle: String, Sendable, Codable, CaseIterable, Identifiable {
