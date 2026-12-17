@@ -635,7 +635,7 @@ dependencies = [
 
 [[package]]
 name = "maxgus-mpris-audio"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "async-trait",
  "bytes",
@@ -649,7 +649,7 @@ dependencies = [
 
 [[package]]
 name = "maxgus-mpris-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "async-trait",
  "serde",
@@ -659,7 +659,7 @@ dependencies = [
 
 [[package]]
 name = "maxgus-mpris-ctl"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -671,7 +671,7 @@ dependencies = [
 
 [[package]]
 name = "maxgus-mpris-linux"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "async-trait",
  "futures-util",
@@ -683,7 +683,7 @@ dependencies = [
 
 [[package]]
 name = "maxgus-mpris-net"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "bytes",
@@ -714,7 +714,7 @@ dependencies = [
 
 [[package]]
 name = "maxgus-mprisd"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "async-trait",
