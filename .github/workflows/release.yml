@@ -117,11 +117,14 @@ jobs:
         run: swift test
 
       - name: Import Developer ID certificate (optional)
-        if: ${{ secrets.MACOS_CERT_BASE64 != '' }}
         env:
           MACOS_CERT_BASE64: ${{ secrets.MACOS_CERT_BASE64 }}
           MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
         run: |
+          if [ -z "$MACOS_CERT_BASE64" ]; then
+            echo "No Developer ID certificate configured; will use ad-hoc signing."
+            exit 0
+          fi
           KEYCHAIN_PATH="$RUNNER_TEMP/signing.keychain-db"
           KEYCHAIN_PASS="$(uuidgen)"
           echo "$MACOS_CERT_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
