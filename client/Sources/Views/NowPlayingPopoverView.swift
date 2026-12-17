@@ -18,6 +18,7 @@ public struct NowPlayingPopoverView: View {
     @State private var scrubPositionFraction: Double = 0.0
     @State private var showAppMixer = false
     @State private var measuredContentHeight: CGFloat = 340
+    @State private var isVisualizerHovered = false
 
     private let maxPopoverHeight: CGFloat = 560
 
@@ -142,34 +143,38 @@ public struct NowPlayingPopoverView: View {
             Spacer()
 
             if let server = state.selectedServer, state.selectedRuntime.status == .failed {
-                Button {
+                HoverIconButton(
+                    systemName: "arrow.clockwise",
+                    size: 26,
+                    fontSize: 12,
+                    helpText: "Reconnect"
+                ) {
                     state.reconnectServer(id: server.id)
-                } label: {
-                    Image(systemName: "arrow.clockwise")
                 }
-                .buttonStyle(.borderless)
-                .help("Reconnect")
             }
 
-            Button {
+            HoverIconButton(
+                systemName: "gearshape",
+                size: 26,
+                fontSize: 13,
+                helpText: "Preferences (⌘,)"
+            ) {
                 triggerOpenPreferences()
-            } label: {
-                Image(systemName: "gearshape")
             }
-            .buttonStyle(.borderless)
-            .help("Preferences (⌘,)")
 
-            Button {
+            HoverIconButton(
+                systemName: "power",
+                size: 26,
+                fontSize: 13,
+                hoverTint: .red,
+                helpText: "Quit Maxgus MPRIS (⌘Q)"
+            ) {
                 if let onQuit {
                     onQuit()
                 } else {
                     NSApp.terminate(nil)
                 }
-            } label: {
-                Image(systemName: "power")
             }
-            .buttonStyle(.borderless)
-            .help("Quit Maxgus MPRIS (⌘Q)")
         }
     }
 
@@ -284,59 +289,63 @@ public struct NowPlayingPopoverView: View {
             }
 
             // Transport Controls
-            HStack(spacing: 18) {
-                Button {
+            HStack(spacing: 12) {
+                HoverIconButton(
+                    systemName: "shuffle",
+                    size: 28,
+                    fontSize: 12,
+                    isActive: player.shuffle,
+                    activeTint: .accentColor,
+                    isDisabled: !player.capabilities.canControl,
+                    helpText: player.shuffle ? "Shuffle: On" : "Shuffle: Off"
+                ) {
                     state.toggleShuffle()
-                } label: {
-                    Image(systemName: "shuffle")
-                        .font(.caption)
-                        .foregroundStyle(player.shuffle ? Color.accentColor : Color.secondary)
                 }
-                .disabled(!player.capabilities.canControl)
-                .help("Shuffle")
 
                 Spacer()
 
-                Button {
+                HoverIconButton(
+                    systemName: "backward.fill",
+                    size: 34,
+                    fontSize: 15,
+                    isDisabled: !player.capabilities.canGoPrevious,
+                    helpText: "Previous Track"
+                ) {
                     state.previousTrack()
-                } label: {
-                    Image(systemName: "backward.fill")
-                        .font(.body)
                 }
-                .disabled(!player.capabilities.canGoPrevious)
-                .help("Previous")
 
-                Button {
+                HoverPlayPauseButton(
+                    isPlaying: player.playbackStatus == .playing,
+                    isDisabled: !player.capabilities.canControl
+                ) {
                     state.playPause()
-                } label: {
-                    Image(systemName: player.playbackStatus == .playing ? "pause.circle.fill" : "play.circle.fill")
-                        .font(.system(size: 30))
                 }
-                .disabled(!player.capabilities.canControl)
-                .help(player.playbackStatus == .playing ? "Pause" : "Play")
 
-                Button {
+                HoverIconButton(
+                    systemName: "forward.fill",
+                    size: 34,
+                    fontSize: 15,
+                    isDisabled: !player.capabilities.canGoNext,
+                    helpText: "Next Track"
+                ) {
                     state.nextTrack()
-                } label: {
-                    Image(systemName: "forward.fill")
-                        .font(.body)
                 }
-                .disabled(!player.capabilities.canGoNext)
-                .help("Next")
 
                 Spacer()
 
-                Button {
+                HoverIconButton(
+                    systemName: player.loopStatus.sfSymbol,
+                    size: 28,
+                    fontSize: 12,
+                    isActive: player.loopStatus != .none,
+                    activeTint: .accentColor,
+                    isDisabled: !player.capabilities.canControl,
+                    helpText: "Loop: \(player.loopStatus.rawValue.capitalized)"
+                ) {
                     state.cycleLoopStatus()
-                } label: {
-                    Image(systemName: player.loopStatus.sfSymbol)
-                        .font(.caption)
-                        .foregroundStyle(player.loopStatus == .none ? Color.secondary : Color.accentColor)
                 }
-                .disabled(!player.capabilities.canControl)
-                .help("Loop: \(player.loopStatus.rawValue.capitalized)")
             }
-            .buttonStyle(.borderless)
+            .padding(.vertical, 2)
         }
     }
 
@@ -351,7 +360,16 @@ public struct NowPlayingPopoverView: View {
                 artworkData: state.activeArtworkData,
                 height: 58
             )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(Color.white.opacity(isVisualizerHovered ? 0.24 : 0.0), lineWidth: 1)
+            )
+            .scaleEffect(isVisualizerHovered ? 1.01 : 1.0)
+            .animation(.easeOut(duration: 0.16), value: isVisualizerHovered)
             .contentShape(Rectangle())
+            .onHover { hovering in
+                isVisualizerHovered = hovering
+            }
             .onTapGesture {
                 state.cycleVisualizerPreset()
             }
@@ -458,16 +476,18 @@ public struct NowPlayingPopoverView: View {
 
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Button {
+                HoverIconButton(
+                    systemName: volumeIcon(volume: state.defaultSink?.volume ?? 0.5, muted: state.defaultSink?.muted ?? false),
+                    size: 26,
+                    fontSize: 12,
+                    isActive: state.defaultSink?.muted == true,
+                    activeTint: .red,
+                    hoverTint: state.defaultSink?.muted == true ? .red : .primary,
+                    isDisabled: state.defaultSink == nil,
+                    helpText: state.defaultSink?.muted == true ? "Unmute" : "Mute"
+                ) {
                     state.toggleSystemMute()
-                } label: {
-                    Image(systemName: volumeIcon(volume: state.defaultSink?.volume ?? 0.5, muted: state.defaultSink?.muted ?? false))
-                        .frame(width: 18)
-                        .foregroundStyle(state.defaultSink?.muted == true ? .red : .secondary)
                 }
-                .buttonStyle(.borderless)
-                .disabled(state.defaultSink == nil)
-                .help("Toggle Mute")
 
                 Slider(
                     value: Binding(
@@ -514,16 +534,18 @@ public struct NowPlayingPopoverView: View {
                     .menuStyle(.borderlessButton)
 
                     if !streams.isEmpty {
-                        Button {
+                        HoverIconButton(
+                            systemName: "slider.horizontal.3",
+                            size: 28,
+                            fontSize: 13,
+                            isActive: showAppMixer,
+                            activeTint: .accentColor,
+                            helpText: showAppMixer ? "Hide Per-Application Mixer" : "Show Per-Application Mixer (\(streams.count))"
+                        ) {
                             withAnimation(.easeInOut(duration: 0.15)) {
                                 showAppMixer.toggle()
                             }
-                        } label: {
-                            Image(systemName: "slider.horizontal.3")
-                                .foregroundStyle(showAppMixer ? Color.accentColor : Color.secondary)
                         }
-                        .buttonStyle(.borderless)
-                        .help(showAppMixer ? "Hide Per-Application Mixer" : "Show Per-Application Mixer (\(streams.count))")
                     }
                 }
             }
@@ -566,14 +588,16 @@ public struct NowPlayingPopoverView: View {
                                 }
 
                                 HStack(spacing: 6) {
-                                    Button {
+                                    HoverIconButton(
+                                        systemName: stream.muted ? "speaker.slash.fill" : "speaker.wave.1.fill",
+                                        size: 22,
+                                        fontSize: 10,
+                                        isActive: stream.muted,
+                                        activeTint: .red,
+                                        helpText: stream.muted ? "Unmute \(stream.appName)" : "Mute \(stream.appName)"
+                                    ) {
                                         state.toggleStreamMute(streamId: stream.streamId)
-                                    } label: {
-                                        Image(systemName: stream.muted ? "speaker.slash.fill" : "speaker.wave.1.fill")
-                                            .font(.caption2)
-                                            .foregroundStyle(stream.muted ? .red : .secondary)
                                     }
-                                    .buttonStyle(.borderless)
 
                                     Slider(
                                         value: Binding(
@@ -624,5 +648,150 @@ public struct NowPlayingPopoverView: View {
         if volume < 0.35 { return "speaker.wave.1.fill" }
         if volume < 0.7 { return "speaker.wave.2.fill" }
         return "speaker.wave.3.fill"
+    }
+}
+
+// MARK: - Tactile Hover & Press Control Buttons
+
+private struct TactileButtonStyle: ButtonStyle {
+    var pressedScale: CGFloat = 0.90
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? pressedScale : 1.0)
+            .brightness(configuration.isPressed ? 0.06 : 0.0)
+            .animation(.spring(response: 0.18, dampingFraction: 0.68), value: configuration.isPressed)
+    }
+}
+
+private struct HoverIconButton: View {
+    let systemName: String
+    var size: CGFloat = 28
+    var fontSize: CGFloat = 13
+    var isActive: Bool = false
+    var activeTint: Color = .accentColor
+    var hoverTint: Color? = nil
+    var isDisabled: Bool = false
+    var helpText: String = ""
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    private var iconColor: Color {
+        if isDisabled {
+            return Color.secondary.opacity(0.4)
+        }
+        if isHovered, let hoverTint {
+            return hoverTint
+        }
+        if isActive {
+            return activeTint
+        }
+        return isHovered ? Color.primary : Color.primary.opacity(0.78)
+    }
+
+    private var fillColor: Color {
+        if isDisabled { return .clear }
+        if isHovered {
+            if let hoverTint, hoverTint != .primary {
+                return hoverTint.opacity(0.20)
+            }
+            return isActive ? activeTint.opacity(0.26) : Color.white.opacity(0.14)
+        }
+        return isActive ? activeTint.opacity(0.14) : .clear
+    }
+
+    private var borderColor: Color {
+        if isDisabled { return .clear }
+        if isHovered {
+            if let hoverTint, hoverTint != .primary {
+                return hoverTint.opacity(0.45)
+            }
+            return isActive ? activeTint.opacity(0.45) : Color.white.opacity(0.22)
+        }
+        return isActive ? activeTint.opacity(0.25) : .clear
+    }
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                Circle()
+                    .fill(fillColor)
+                    .overlay(
+                        Circle()
+                            .strokeBorder(borderColor, lineWidth: 0.85)
+                    )
+
+                Image(systemName: systemName)
+                    .font(.system(size: fontSize, weight: .medium))
+                    .foregroundStyle(iconColor)
+            }
+            .frame(width: size, height: size)
+            .scaleEffect(isHovered && !isDisabled ? 1.09 : 1.0)
+            .shadow(
+                color: (isHovered && !isDisabled)
+                    ? (isActive ? activeTint.opacity(0.35) : Color.white.opacity(0.15))
+                    : .clear,
+                radius: 6
+            )
+            .animation(.spring(response: 0.22, dampingFraction: 0.72), value: isHovered)
+            .animation(.easeOut(duration: 0.16), value: isActive)
+        }
+        .buttonStyle(TactileButtonStyle(pressedScale: 0.88))
+        .disabled(isDisabled)
+        .onHover { hovering in
+            isHovered = hovering
+        }
+        .help(helpText)
+    }
+}
+
+private struct HoverPlayPauseButton: View {
+    let isPlaying: Bool
+    var isDisabled: Bool = false
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                Circle()
+                    .fill(
+                        isDisabled
+                            ? Color.white.opacity(0.25)
+                            : (isHovered ? Color.white : Color.white.opacity(0.88))
+                    )
+                    .overlay(
+                        Circle()
+                            .strokeBorder(
+                                isHovered && !isDisabled ? Color.accentColor.opacity(0.55) : Color.white.opacity(0.25),
+                                lineWidth: isHovered ? 1.5 : 0.75
+                            )
+                    )
+
+                Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(Color.black.opacity(isDisabled ? 0.45 : 0.88))
+                    .offset(x: isPlaying ? 0 : 1.5)
+                    .contentTransition(.symbolEffect(.replace))
+            }
+            .frame(width: 40, height: 40)
+            .scaleEffect(isHovered && !isDisabled ? 1.10 : 1.0)
+            .shadow(
+                color: isHovered && !isDisabled
+                    ? Color.accentColor.opacity(0.50)
+                    : Color.black.opacity(0.25),
+                radius: isHovered ? 10 : 4,
+                y: isHovered ? 2 : 1
+            )
+            .animation(.spring(response: 0.22, dampingFraction: 0.68), value: isHovered)
+        }
+        .buttonStyle(TactileButtonStyle(pressedScale: 0.91))
+        .disabled(isDisabled)
+        .onHover { hovering in
+            isHovered = hovering
+        }
+        .help(isPlaying ? "Pause" : "Play")
     }
 }
